@@ -14,6 +14,30 @@ import {
     MERGE_START_FORCE
 } from './config.js';
 
+// Factory functions for entity creation
+export function createPlayerCell(x, y, score, velocityX = 0, velocityY = 0) {
+    return { x, y, score, velocityX, velocityY };
+}
+
+export function createFood(x, y) {
+    return {
+        x,
+        y,
+        color: `hsl(${Math.random() * 360}, 50%, 50%)`
+    };
+}
+
+export function createAIPlayer(x, y, name, score) {
+    return {
+        x,
+        y,
+        score,
+        color: `hsl(${Math.random() * 360}, 70%, 50%)`,
+        direction: Math.random() * Math.PI * 2,
+        name
+    };
+}
+
 const AI_NAMES = [
     'Cursor',
     'Zed',
@@ -152,14 +176,9 @@ function updateCellMerging() {
             });
 
             // Add merged cell with combined score
-            gameState.playerCells.push({
-                x: weightedX,
-                y: weightedY,
-                score: totalScore,  // This is the sum of all merged cell scores
-                velocityX: avgVelocityX,
-                velocityY: avgVelocityY,
-                splitTime: 0  // Reset split time for merged cell
-            });
+            const mergedCell = createPlayerCell(weightedX, weightedY, totalScore, avgVelocityX, avgVelocityY);
+            mergedCell.splitTime = 0;
+            gameState.playerCells.push(mergedCell);
         });
     }
 }
@@ -215,14 +234,8 @@ export function splitPlayerCell(cell) {
     const now = Date.now();
 
     // Create new cell
-    const newCell = {
-        x: cell.x,
-        y: cell.y,
-        score: cell.score / 2,
-        velocityX: direction.x * SPLIT_VELOCITY,
-        velocityY: direction.y * SPLIT_VELOCITY,
-        splitTime: now
-    };
+    const newCell = createPlayerCell(cell.x, cell.y, cell.score / 2, direction.x * SPLIT_VELOCITY, direction.y * SPLIT_VELOCITY);
+    newCell.splitTime = now;
 
     // Update original cell
     cell.score /= 2;
@@ -269,25 +282,13 @@ export function initEntities() {
     // Initialize food
     for (let i = 0; i < FOOD_COUNT; i++) {
         const pos = getRandomPosition();
-        gameState.food.push({
-            x: pos.x,
-            y: pos.y,
-            color: `hsl(${Math.random() * 360}, 50%, 50%)`
-        });
+        gameState.food.push(createFood(pos.x, pos.y));
     }
 
     // Initialize AI players
     for (let i = 0; i < AI_COUNT; i++) {
         const pos = getRandomPosition();
-        const ai = {
-            x: pos.x,
-            y: pos.y,
-            score: AI_STARTING_SCORE,
-            color: `hsl(${Math.random() * 360}, 70%, 50%)`,
-            direction: Math.random() * Math.PI * 2,
-            name: getUnusedAIName()
-        };
-        gameState.aiPlayers.push(ai);
+        gameState.aiPlayers.push(createAIPlayer(pos.x, pos.y, getUnusedAIName(), AI_STARTING_SCORE));
     }
 
     console.log('Entities initialized:', {
@@ -301,13 +302,5 @@ export function initEntities() {
 export function respawnAI() {
     const pos = getRandomPosition();
     const name = getUnusedAIName();
-    
-    return {
-        x: pos.x,
-        y: pos.y,
-        score: AI_STARTING_SCORE,
-        color: `hsl(${Math.random() * 360}, 70%, 50%)`,
-        direction: Math.random() * Math.PI * 2,
-        name: name
-    };
+    return createAIPlayer(pos.x, pos.y, name, AI_STARTING_SCORE);
 }
