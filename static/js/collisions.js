@@ -3,29 +3,13 @@ import { getDistance, getSize, getRandomPosition, findSafeSpawnLocation } from '
 import { FOOD_SIZE, FOOD_SCORE, COLLISION_THRESHOLD, FOOD_COUNT, AI_COUNT, STARTING_SCORE, WORLD_SIZE } from './config.js';
 import { respawnAI } from './entities.js';
 
-export function handleFoodCollisions() {
-    // Player cells eating food
-    for (const playerCell of gameState.playerCells) {
+function consumeFood(entities) {
+    for (const entity of entities) {
         gameState.food = gameState.food.filter(food => {
-            const distance = getDistance(playerCell, food);
-            const playerSize = getSize(playerCell.score);
-
-            if (distance < playerSize + FOOD_SIZE) {
-                playerCell.score += FOOD_SCORE;
-                return false;
-            }
-            return true;
-        });
-    }
-
-    // AI eating food
-    for (const ai of gameState.aiPlayers) {
-        gameState.food = gameState.food.filter(food => {
-            const distance = getDistance(ai, food);
-            const aiSize = getSize(ai.score);
-
-            if (distance < aiSize + FOOD_SIZE) {
-                ai.score += FOOD_SCORE;
+            const distance = getDistance(entity, food);
+            const entitySize = getSize(entity.score);
+            if (distance < entitySize + FOOD_SIZE) {
+                entity.score += FOOD_SCORE;
                 return false;
             }
             return true;
@@ -33,58 +17,70 @@ export function handleFoodCollisions() {
     }
 }
 
-export function handlePlayerAICollisions() {
-    // Track changes to make after all collision checks
-    const aiIndicesToRemove = new Set();
-    const playerCellsToRemove = new Set();
-    const scoreGains = new Map(); // Map of cell index to score gain
+function detectEntityCollisions(groupA, groupB, { sameGroup = false, immediateBScore = false } = {}) {
+    const removeA = new Set();
+    const removeB = sameGroup ? removeA : new Set();
+    const scoreGainsA = new Map();
+    const scoreGainsB = sameGroup ? scoreGainsA : new Map();
 
-    // Check each player cell against each AI
-    gameState.playerCells.forEach((playerCell, playerCellIndex) => {
-        gameState.aiPlayers.forEach((ai, aiIndex) => {
-            if (aiIndicesToRemove.has(aiIndex)) return;
-            if (playerCellsToRemove.has(playerCellIndex)) return;
+    for (let i = 0; i < groupA.length; i++) {
+        if (removeA.has(i)) continue;
+        const jStart = sameGroup ? i + 1 : 0;
+        for (let j = jStart; j < groupB.length; j++) {
+            if (removeB.has(j)) continue;
 
-            const distance = getDistance(playerCell, ai);
-            const playerSize = getSize(playerCell.score);
-            const aiSize = getSize(ai.score);
-            const minDistance = playerSize + aiSize;
+            const entityA = groupA[i];
+            const entityB = groupB[j];
+            const distance = getDistance(entityA, entityB);
+            const sizeA = getSize(entityA.score);
+            const sizeB = getSize(entityB.score);
 
-            if (distance < minDistance) {
-                // Player cell is bigger
-                if (playerSize > aiSize * COLLISION_THRESHOLD) {
-                    const currentGain = scoreGains.get(playerCellIndex) || 0;
-                    scoreGains.set(playerCellIndex, currentGain + ai.score + 100);
-                    aiIndicesToRemove.add(aiIndex);
-                }
-                // AI is bigger
-                else if (aiSize > playerSize * COLLISION_THRESHOLD) {
-                    ai.score += playerCell.score + 100;
-                    playerCellsToRemove.add(playerCellIndex);
+            if (distance < sizeA + sizeB) {
+                if (sizeA > sizeB * COLLISION_THRESHOLD) {
+                    const currentGain = scoreGainsA.get(i) || 0;
+                    scoreGainsA.set(i, currentGain + entityB.score + 100);
+                    removeB.add(j);
+                } else if (sizeB > sizeA * COLLISION_THRESHOLD) {
+                    if (immediateBScore) {
+                        entityB.score += entityA.score + 100;
+                    } else {
+                        const currentGain = scoreGainsB.get(j) || 0;
+                        scoreGainsB.set(j, currentGain + entityA.score + 100);
+                    }
+                    removeA.add(i);
+                    break;
                 }
             }
-        });
-    });
+        }
+    }
 
-    // Apply all changes after collision checks
-    // Remove consumed AIs (in reverse order)
-    [...aiIndicesToRemove].sort((a, b) => b - a).forEach(index => {
-        gameState.aiPlayers.splice(index, 1);
-    });
+    return { removeA, removeB, scoreGainsA, scoreGainsB };
+}
 
-    // Apply score gains to surviving player cells
-    scoreGains.forEach((gain, cellIndex) => {
-        if (!playerCellsToRemove.has(cellIndex)) {
-            gameState.playerCells[cellIndex].score += gain;
+function applyAndRemove(entities, toRemove, scoreGains) {
+    scoreGains.forEach((gain, index) => {
+        if (!toRemove.has(index)) {
+            entities[index].score += gain;
         }
     });
-
-    // Remove consumed player cells (in reverse order)
-    [...playerCellsToRemove].sort((a, b) => b - a).forEach(index => {
-        gameState.playerCells.splice(index, 1);
+    [...toRemove].sort((a, b) => b - a).forEach(index => {
+        entities.splice(index, 1);
     });
+}
 
-    // Respawn player if all cells are gone
+export function handleFoodCollisions() {
+    consumeFood(gameState.playerCells);
+    consumeFood(gameState.aiPlayers);
+}
+
+export function handlePlayerAICollisions() {
+    const { removeA, removeB, scoreGainsA } = detectEntityCollisions(
+        gameState.playerCells, gameState.aiPlayers, { immediateBScore: true }
+    );
+
+    applyAndRemove(gameState.aiPlayers, removeB, new Map());
+    applyAndRemove(gameState.playerCells, removeA, scoreGainsA);
+
     if (gameState.playerCells.length === 0) {
         const safePos = findSafeSpawnLocation(gameState);
         gameState.playerCells.push({
@@ -98,49 +94,11 @@ export function handlePlayerAICollisions() {
 }
 
 export function handleAIAICollisions() {
-    const aisToRemove = new Set();
-    const scoreGains = new Map(); // Map of AI index to score gain
+    const { removeA, scoreGainsA } = detectEntityCollisions(
+        gameState.aiPlayers, gameState.aiPlayers, { sameGroup: true }
+    );
 
-    for (let i = 0; i < gameState.aiPlayers.length; i++) {
-        if (aisToRemove.has(i)) continue;
-
-        for (let j = i + 1; j < gameState.aiPlayers.length; j++) {
-            if (aisToRemove.has(j)) continue;
-
-            const ai1 = gameState.aiPlayers[i];
-            const ai2 = gameState.aiPlayers[j];
-            
-            const distance = getDistance(ai1, ai2);
-            const ai1Size = getSize(ai1.score);
-            const ai2Size = getSize(ai2.score);
-            const minDistance = ai1Size + ai2Size;
-
-            if (distance < minDistance) {
-                if (ai1Size > ai2Size * COLLISION_THRESHOLD) {
-                    const currentGain = scoreGains.get(i) || 0;
-                    scoreGains.set(i, currentGain + ai2.score + 100);
-                    aisToRemove.add(j);
-                } else if (ai2Size > ai1Size * COLLISION_THRESHOLD) {
-                    const currentGain = scoreGains.get(j) || 0;
-                    scoreGains.set(j, currentGain + ai1.score + 100);
-                    aisToRemove.add(i);
-                    break;
-                }
-            }
-        }
-    }
-
-    // Apply score gains to surviving AIs
-    scoreGains.forEach((gain, aiIndex) => {
-        if (!aisToRemove.has(aiIndex)) {
-            gameState.aiPlayers[aiIndex].score += gain;
-        }
-    });
-
-    // Remove consumed AIs (in reverse order)
-    [...aisToRemove].sort((a, b) => b - a).forEach(index => {
-        gameState.aiPlayers.splice(index, 1);
-    });
+    applyAndRemove(gameState.aiPlayers, removeA, scoreGainsA);
 }
 
 export function respawnEntities() {
