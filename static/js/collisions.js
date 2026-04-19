@@ -1,6 +1,6 @@
 import { gameState } from './gameState.js';
 import { getDistance, getSize, getRandomPosition, findSafeSpawnLocation } from './utils.js';
-import { FOOD_SIZE, FOOD_SCORE, COLLISION_THRESHOLD, FOOD_COUNT, AI_COUNT, STARTING_SCORE, WORLD_SIZE } from './config.js';
+import { FOOD_SIZE, FOOD_SCORE, COLLISION_THRESHOLD, FOOD_COUNT, AI_COUNT, STARTING_SCORE } from './config.js';
 import { respawnAI } from './entities.js';
 
 export function handleFoodCollisions() {
@@ -84,17 +84,6 @@ export function handlePlayerAICollisions() {
         gameState.playerCells.splice(index, 1);
     });
 
-    // Respawn player if all cells are gone
-    if (gameState.playerCells.length === 0) {
-        const safePos = findSafeSpawnLocation(gameState);
-        gameState.playerCells.push({
-            x: safePos.x,
-            y: safePos.y,
-            score: STARTING_SCORE,
-            velocityX: 0,
-            velocityY: 0
-        });
-    }
 }
 
 export function handleAIAICollisions() {

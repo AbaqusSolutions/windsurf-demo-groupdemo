@@ -67,7 +67,7 @@ describe('handlePlayerAICollisions', () => {
 
     handlePlayerAICollisions();
 
-    expect(gameState.playerCells.length).toBe(1);  // Player respawns
+    expect(gameState.playerCells.length).toBe(0);  // Player consumed; respawn handled by respawnEntities()
     expect(gameState.aiPlayers[0].score).toBe(600);  // 400 + 100 + 100 bonus
   });
 });
