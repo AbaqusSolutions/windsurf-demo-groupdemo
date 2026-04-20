@@ -4,6 +4,9 @@ import { WORLD_SIZE, COLORS, FOOD_SIZE } from './config.js';
 
 let canvas, ctx, minimapCanvas, minimapCtx, scoreElement, leaderboardContent;
 
+const windsurfLogo = new Image();
+windsurfLogo.src = '/static/images/windsurf-logo.svg';
+
 export function initRenderer(canvasElements) {
     canvas = canvasElements.gameCanvas;
     ctx = canvas.getContext('2d');
@@ -60,6 +63,43 @@ function drawCellWithName(x, y, score, color, name) {
     }
 }
 
+function drawPlayerCellWithLogo(x, y, score, name) {
+    const size = getSize(score);
+
+    // Draw teal circle backdrop
+    ctx.beginPath();
+    ctx.arc(x, y, size, 0, Math.PI * 2);
+    ctx.fillStyle = COLORS.PLAYER;
+    ctx.fill();
+
+    // Draw logo scaled to fit inside the cell
+    if (windsurfLogo.complete && windsurfLogo.naturalWidth > 0) {
+        const logoSize = size * 1.4;
+        ctx.drawImage(
+            windsurfLogo,
+            x - logoSize / 2,
+            y - logoSize / 2,
+            logoSize,
+            logoSize
+        );
+    }
+
+    // Draw name label on top
+    if (size > 20) {
+        ctx.save();
+        const fontSize = Math.max(12, Math.min(20, size / 2));
+        ctx.font = `bold ${fontSize}px Arial`;
+        ctx.fillStyle = 'white';
+        ctx.strokeStyle = 'black';
+        ctx.lineWidth = 3;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeText(name, x, y);
+        ctx.fillText(name, x, y);
+        ctx.restore();
+    }
+}
+
 export function drawGame() {
     if (!ctx) return;
 
@@ -101,7 +141,7 @@ export function drawGame() {
         
         if (screenX >= -size && screenX <= canvas.width + size &&
             screenY >= -size && screenY <= canvas.height + size) {
-            drawCellWithName(screenX, screenY, cell.score, COLORS.PLAYER, gameState.playerName);
+            drawPlayerCellWithLogo(screenX, screenY, cell.score, gameState.playerName);
         }
     });
 
